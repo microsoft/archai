@@ -362,13 +362,22 @@ class SearchObjectives:
     def save_cache(self, file_path: str) -> None:
         """Save the state of the `SearchObjectives` object to a YAML file.
 
+        The cache is stored as a list of records with `objective`, `archid`,
+        `budget` and `value` fields, using only YAML-native types so that
+        the file can be safely loaded with `yaml.safe_load()`.
+
         Args:
             file_path: Path to save YAML file.
 
         """
 
+        cache_records = [
+            {"objective": obj_name, "archid": archid, "budget": budget, "value": value}
+            for (obj_name, archid, budget), value in self._cache.items()
+        ]
+
         with open(file_path, "w", encoding="utf-8") as f:
-            yaml.dump(self._cache, f)
+            yaml.safe_dump(cache_records, f)
 
     def load_cache(self, file_path: str) -> None:
         """Load the state of the `SearchObjectives` object from a YAML file.
@@ -379,7 +388,12 @@ class SearchObjectives:
         """
 
         with open(file_path, "r", encoding="utf-8") as f:
-            self._cache = yaml.load(f)
+            cache_records = yaml.safe_load(f)
+
+        self._cache = {}
+
+        for record in cache_records or []:
+            self._cache[(record["objective"], record["archid"], record["budget"])] = record["value"]
 
     def lookup_cache(self, obj_name: str, arch_id: str, budget: Optional[int]) -> Optional[float]:
         """Look up the cache for a specific objective, architecture and budget.
