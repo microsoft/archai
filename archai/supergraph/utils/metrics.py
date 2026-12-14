@@ -200,7 +200,7 @@ class Metrics:
         return utils.state_dict(self)
 
     def load_state_dict(self, state_dict:dict)->None:
-        utils.load_state_dict(self, state_dict)
+        utils.load_state_dict(self, state_dict, (Metrics, RunMetrics, EpochMetrics, utils.AverageMeter))
 
     def __getstate__(self):
         state = self.__dict__.copy()

@@ -32,8 +32,13 @@ spec:
           limits:
             cpu: 4
         env:
+        - name: TEST_SET_BLOB
+          value: "__TEST_SET_BLOB__"
         - name: MODEL_STORAGE_CONNECTION_STRING
-          value: $MSCS$
+          valueFrom:
+            secretKeyRef:
+              name: model-storage
+              key: connection-string
 
 ---
 

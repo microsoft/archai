@@ -16,6 +16,7 @@ from search_space.hgnet import StackedHourglass
 from training.pl_trainer import SegmentationTrainingLoop
 from archai.common.store import ArchaiStore
 from archai.common.config import Config
+from aml.util.setup import configure_store
 
 
 def print_auto_logged_info(r):
@@ -56,10 +57,8 @@ def main():
             # we are running in azure ml.
             aml_config = config['aml']
             metric_key = config['training'].get('metric_key')
-            connection_str = aml_config['connection_str']
             experiment_name = aml_config['experiment_name']
-            storage_account_name, storage_account_key = ArchaiStore.parse_connection_string(connection_str)
-            store = ArchaiStore(storage_account_name, storage_account_key, table_name=experiment_name)
+            store = configure_store(aml_config)
             storing = True
 
     try:

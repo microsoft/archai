@@ -14,11 +14,11 @@ required Azure ML resources including:
 
 Notice that the [aml_search.yaml](../../confs/aml_search.yaml) configuration
 file requires the following environment variables be defined so that it can find your Azure subscription,
-and Azure ML resource group and workspace, it also needs the connection string for your storage account.
+and Azure ML resource group and workspace. Grant the submitting identity Storage Blob Data Contributor and Storage Table Data Contributor on the storage account.
 
 ```yaml
 aml:
-  connection_str: ${MODEL_STORAGE_CONNECTION_STRING}
+  storage_account_name: ${MODEL_STORAGE_ACCOUNT_NAME}
   subscription_id: ${AZURE_SUBSCRIPTION_ID}
   resource_group: ${AML_RESOURCE_GROUP}
   workspace_name: ${AML_WORKSPACE_NAME}

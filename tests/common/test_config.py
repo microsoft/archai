@@ -3,6 +3,9 @@
 
 import os
 
+import pytest
+import yaml
+
 from archai.common.config import Config
 
 
@@ -16,3 +19,11 @@ def test_config():
     assert config["test_key"] == "test_value"
 
     os.remove(config_filepath)
+
+
+def test_included_yaml_is_data_only(tmp_path):
+    (tmp_path / "defaults.yaml").write_text("value: !!python/tuple [1, 2]")
+    config = tmp_path / "config.yaml"
+    config.write_text("__include__: defaults.yaml")
+    with pytest.raises(yaml.constructor.ConstructorError):
+        Config(str(config))

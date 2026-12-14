@@ -3,19 +3,7 @@
 This Azure code connects to an Azure Storage account by a connection string setup in an environment variable named
 `MODEL_STORAGE_CONNECTION_STRING`.
 
-There is a handy [setup.ps1](../docker/quantizer/setup.ps1) powershell script that will setup a new Azure Storage
-account and print this connection string key for you using the Azure CLI.
-
-You can get the connection string from your Azure Storage account under `Access Keys` and `Show Keys` and copy the one
-named `Connection string`.
-
-In Linux you should use double quotes around the connection string like this:
-
-```
-export MODEL_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=...EndpointSuffix=core.windows.net"
-```
-
-You'll use it a lot so it is handy if you put it in your `~/.profile`.
+The [setup script](../docker/quantizer/setup.ps1) provisions the storage account. Inject the connection string from your secret manager at runtime instead of saving it in a profile or manifest.
 
 Then you can use the scripts here as follows:
 

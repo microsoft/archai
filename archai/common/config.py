@@ -92,7 +92,7 @@ class Config(UserDict):
             filepath = os.path.expanduser(os.path.expandvars(filepath))
             filepath = os.path.abspath(filepath)
             with open(filepath, 'r') as f:
-                config_yaml = yaml.load(f, Loader=yaml.Loader)
+                config_yaml = yaml.safe_load(f)
             self._process_includes(config_yaml, filepath)
             deep_update(self, config_yaml, lambda: Config(resolve_redirects=False))
             print('config loaded from: ', filepath)
@@ -128,7 +128,7 @@ class Config(UserDict):
 
     def save(self, filename: str) -> None:
         with open(filename, 'w') as f:
-            yaml.dump(self.to_dict(), f)
+            yaml.safe_dump(self.to_dict(), f)
 
     def to_dict(self) -> dict:
         return deep_update({}, self, lambda: dict())  # type: ignore

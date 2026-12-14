@@ -1,12 +1,37 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
 
+import json
+import os
 from typing import Dict, Union, Optional, Any
 from pathlib import Path
 
 from azure.ai.ml import MLClient
 from azure.ai.ml.entities import AmlCompute, Environment
+from azure.ai.ml.identity import AzureMLOnBehalfOfCredential
 from azure.identity import DefaultAzureCredential
+
+from archai.common.store import ArchaiStore
+
+
+WORKSPACE_FIELDS = ("subscription_id", "resource_group", "workspace_name", "storage_account_name")
+
+
+def job_credential():
+    if os.getenv("AZUREML_ROOT_RUN_ID"):
+        return AzureMLOnBehalfOfCredential()
+    return DefaultAzureCredential()
+
+
+def workspace_clients(workspace):
+    if workspace is None:
+        with open("../.azureml/config.json") as f:
+            config = json.load(f)
+        workspace = [config[key] for key in WORKSPACE_FIELDS]
+    subscription, resource_group, name, storage_account = workspace
+    identity = job_credential()
+    return MLClient(identity, subscription, resource_group, name), ArchaiStore(storage_account, credential=identity)
+
 
 def get_aml_client_from_file(config_path: Union[str, Path]) -> MLClient:
     """ Creates an MLClient object from a workspace config file

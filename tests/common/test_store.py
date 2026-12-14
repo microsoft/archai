@@ -2,9 +2,28 @@ import os
 import numpy as np
 import tempfile
 import uuid
+from unittest.mock import Mock, patch
+
+import pytest
 from archai.common.store import ArchaiStore
 
 CONNECTION_NAME = 'MODEL_STORAGE_CONNECTION_STRING'
+
+
+def test_storage_clients_use_job_identity():
+    credential = Mock()
+    store = ArchaiStore('myaccount', credential=credential)
+    with patch('archai.common.store.TableServiceClient') as tables, patch('archai.common.store.ContainerClient') as blobs:
+        store._get_status_table_service()
+        store._get_blob_client('example')
+        assert tables.call_args.kwargs['credential'] is credential
+        assert blobs.call_args.kwargs['credential'] is credential
+        blobs.return_value.get_blob_client.assert_called_once_with('example')
+
+
+def test_storage_identity_requires_an_account_name():
+    with pytest.raises(ValueError, match='account name'):
+        ArchaiStore('not.an.account', credential=Mock())
 
 
 def test_store():

@@ -12,7 +12,8 @@ import numpy as np
 import re
 from torch import Tensor
 from azure.data.tables import TableServiceClient, UpdateMode, EntityProperty, EdmType
-from azure.storage.blob import BlobClient, ContainerClient
+from azure.storage.blob import ContainerClient
+from azure.core.credentials import AzureNamedKeyCredential
 from azure.core.exceptions import ResourceNotFoundError
 from shutil import rmtree
 
@@ -36,10 +37,14 @@ class ArchaiStore:
 
     This also has a convenient command line interface provided below.
     """
-    def __init__(self, storage_account_name, storage_account_key, blob_container_name='models', table_name='status', partition_key='main'):
-        self.storage_account_key = storage_account_key
+    def __init__(self, storage_account_name, storage_account_key=None, blob_container_name='models',
+                 table_name='status', partition_key='main', *, credential=None):
+        if not re.fullmatch(r'[a-z0-9]{3,24}', storage_account_name):
+            raise ValueError("Invalid Azure storage account name")
+        if (storage_account_key is None) == (credential is None):
+            raise ValueError("Specify exactly one storage credential")
         self.storage_account_name = storage_account_name
-        self.storage_connection_string = f'DefaultEndpointsProtocol=https;AccountName={storage_account_name};AccountKey={storage_account_key};EndpointSuffix=core.windows.net'
+        self.credential = credential if credential is not None else AzureNamedKeyCredential(storage_account_name, storage_account_key)
         self.blob_container_name = blob_container_name
         self.status_table_name = table_name
         self.partition_key = partition_key
@@ -84,7 +89,8 @@ class ArchaiStore:
     def _get_status_table_service(self):
         logger = logging.getLogger('azure.core.pipeline.policies.http_logging_policy')
         logger.setLevel(logging.ERROR)
-        return TableServiceClient.from_connection_string(conn_str=self.storage_connection_string, logger=logger, logging_enable=False)
+        return TableServiceClient(endpoint=f'https://{self.storage_account_name}.table.core.windows.net',
+                                  credential=self.credential, logger=logger, logging_enable=False)
 
     def _get_table_client(self):
         if not self.table_client:
@@ -108,8 +114,9 @@ class ArchaiStore:
         if not self.container_client:
             logger = logging.getLogger('azure.core.pipeline.policies.http_logging_policy')
             logger.setLevel(logging.ERROR)
-            self.container_client = ContainerClient.from_connection_string(
-                self.storage_connection_string,
+            self.container_client = ContainerClient(
+                account_url=f'https://{self.storage_account_name}.blob.core.windows.net',
+                credential=self.credential,
                 container_name=name,
                 logger=logger,
                 logging_enable=False)
@@ -117,9 +124,12 @@ class ArchaiStore:
                 self.container_client.create_container()
         return self.container_client
 
+    def ensure_container(self):
+        self._get_container_client(self.blob_container_name)
+
     def _get_blob_client(self, name):
         container = self._get_container_client(self.blob_container_name)  # make sure container exists.
-        return BlobClient.from_connection_string(self.storage_connection_string, container_name=container.container_name, blob_name=name)
+        return container.get_blob_client(name)
 
     def _retry_table_operation(self, function, label, retries=5, expected=[]):
         for i in range(retries + 1):

@@ -40,11 +40,11 @@ def main():
         "Converts the final_model.ckpt to final_model.onnx, writing the onnx model to the same folder."
     )
     parser.add_argument('arch', type=Path, help="Path to config.json file describing the model architecture")
-    parser.add_argument('--checkpoint', help="Path of the checkpoint to export")
+    parser.add_argument('--checkpoint', type=Path, required=True, help="Path of the checkpoint to export")
 
     args = parser.parse_args()
 
-    checkpoint = torch.load(args.checkpoint)
+    checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
 
     # get the directory name from args.checkpoint
     output_path = os.path.dirname(os.path.realpath(args.checkpoint))

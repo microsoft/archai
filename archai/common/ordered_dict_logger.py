@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional, Union
 import yaml
 
 from archai.common.ordered_dict_logger_utils import get_logger
+from archai.common.yaml_utils import plain_data
 
 
 class OrderedDictLogger:
@@ -100,7 +101,7 @@ class OrderedDictLogger:
                 for key in path:
                     if key not in obj:
                         obj[key] = OrderedDict()
-                    if not isinstance(obj[key], OrderedDict):
+                    if not isinstance(obj[key], dict):
                         raise RuntimeError(f"`{key}` is being used to store a scalar value.")
                     obj = obj[key]
 
@@ -126,7 +127,7 @@ class OrderedDictLogger:
 
         if self.file_path:
             with open(self.file_path, "w") as f:
-                yaml.dump(self.root_node, f)
+                yaml.safe_dump(plain_data(self.root_node), f, sort_keys=False)
 
     def load(self, file_path: str) -> None:
         """Load log data from an input file.
@@ -137,8 +138,7 @@ class OrderedDictLogger:
         """
 
         with open(file_path, "r") as f:
-            obj = yaml.load(f, Loader=yaml.Loader)
-            self.stack = [obj]
+            self.stack = [OrderedDict(yaml.safe_load(f))]
 
     def close(self) -> None:
         """Close the logger."""

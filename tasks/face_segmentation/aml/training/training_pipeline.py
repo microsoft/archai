@@ -11,7 +11,7 @@ from archai.discrete_search.search_spaces.config import ArchConfig
 from azure.ai.ml import command, Input, Output, dsl
 from azure.ai.ml.entities import UserIdentityConfiguration
 from archai.common.config import Config
-from aml.util.setup import copy_code_folder, get_valid_arch_id
+from aml.util.setup import copy_code_folder, get_valid_arch_id, save_job_config
 from shutil import copyfile
 
 
@@ -22,7 +22,6 @@ def training_component(output_path: str, code_dir: Path, config, training_epochs
     batch_size = training['batch_size']
     aml_config = config['aml']
     environment_name = aml_config['environment_name']
-    con_str = aml_config['connection_str']
 
     fixed_args = f'--lr {learning_rate} --batch_size {batch_size} ' +\
                  f'--epochs {int(training_epochs)} --model_id {model_id} --config {config_filename} ' +\
@@ -39,7 +38,6 @@ def training_component(output_path: str, code_dir: Path, config, training_epochs
         outputs={
             "results": Output(type="uri_folder", path=output_path, mode="rw_mount")
         },
-        environment_variables={'MODEL_STORAGE_CONNECTION_STRING': con_str},
         identity=UserIdentityConfiguration(),
         # The source folder of the component
         code=str(code_dir),
@@ -70,8 +68,6 @@ def start_training_pipeline(description: str, ml_client: MLClient, store: Archai
     metric_key = config['training'].get('metric_key', 'val_iou')
 
     print(f"Cluster: {compute_cluster_name}")
-    print(f"Dataset: {datastore_path}")
-    print(f"Output: {root_uri}")
     print(f"Environment: {environment_name}")
     print(f"Experiment: {experiment_name}")
     print(f"Epochs: {training_epochs}")
@@ -87,7 +83,7 @@ def start_training_pipeline(description: str, ml_client: MLClient, store: Archai
     copy_code_folder('search_space', str(code_dir / 'search_space'))
     copy_code_folder(os.path.join('aml', 'training'), str(code_dir / 'aml' / 'training'))
     copy_code_folder(os.path.join('aml', 'util'), str(code_dir / 'aml' / 'util'))
-    config.save(str(config_dir / 'aml_search.yaml'))
+    save_job_config(config, config_dir / 'aml_search.yaml')
 
     models = []
     model_names = []
@@ -153,8 +149,7 @@ def start_training_pipeline(description: str, ml_client: MLClient, store: Archai
 
     # Write the new list of pending models so that the make_monitor_command
     # knows what to wait for.
-    print("Writing pending.json: ")
-    print(json.dumps(results, indent=2))
+    print(f"Writing {len(models)} pending model IDs")
     results_path = output_folder / 'pending.json'
     with open(results_path, 'w') as f:
         f.write(json.dumps(results, indent=2))

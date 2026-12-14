@@ -15,7 +15,7 @@ from typing import List, Mapping, Optional, Union
 import torch
 import yaml
 
-from archai.common import utils
+from archai.common import utils, yaml_utils
 from archai.common.config import Config
 from archai.common.ordered_dict_logger import get_global_logger
 
@@ -183,7 +183,7 @@ class CellDesc:
     def state_dict(self)->dict:
         return  {
                     'id': self.id,
-                    'cell_type': self.cell_type,
+                    'cell_type': self.cell_type.value,
                     'stems': [s.state_dict() for s in self.stems],
                     'stem_shapes': self.stem_shapes,
                     'nodes': [n.state_dict() for n in self.nodes()],
@@ -194,7 +194,7 @@ class CellDesc:
 
     def load_state_dict(self, state_dict)->None:
         assert self.id == state_dict['id']
-        assert self.cell_type == state_dict['cell_type']
+        assert self.cell_type.value == state_dict['cell_type']
 
         for s, ss in utils.zip_eq(self.stems, state_dict['stems']):
             s.load_state_dict(ss)
@@ -306,7 +306,7 @@ class ModelDesc:
             # save yaml
             cloned = self.clone()
             cloned.clear_trainables()
-            utils.write_string(filename, yaml.dump(cloned))
+            utils.write_string(filename, yaml.safe_dump(yaml_utils.object_state(cloned), sort_keys=False))
 
         return filename
 
@@ -325,13 +325,19 @@ class ModelDesc:
 
         logger.info({'final_desc_filename': filename})
         with open(filename, 'r') as f:
-            model_desc = yaml.load(f, Loader=yaml.Loader)
+            data = yaml.safe_load(f)
+        records = (ModelDesc, CellDesc, NodeDesc, EdgeDesc, OpDesc, AuxTowerDesc, ConvMacroParams, Config)
+        model_desc = yaml_utils.restore_state(data, {cls.__name__: cls for cls in records})
+        if not isinstance(model_desc, ModelDesc):
+            raise ValueError("Expected a model description")
+        for cell in model_desc.cell_descs():
+            cell.cell_type = CellType(cell.cell_type)
 
         if load_trainables:
             # look for pth file that should have pytorch parameters state_dict
             pt_filepath = ModelDesc._pt_filepath(filename)
             if os.path.exists(pt_filepath):
-                state_dict = torch.load(pt_filepath, map_location=torch.device('cpu'))
+                state_dict = torch.load(pt_filepath, map_location='cpu', weights_only=True)
                 model_desc.load_state_dict(state_dict)
             # else no need to restore weights
 

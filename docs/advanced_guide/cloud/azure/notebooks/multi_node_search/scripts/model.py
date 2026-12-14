@@ -1,10 +1,21 @@
 # Copyright (c) Microsoft Corporation.
 # Licensed under the MIT license.
+import re
 from torch import nn
 import torch
 import pytorch_lightning as pl
 from torchmetrics import Accuracy
 from archai.discrete_search.search_spaces.config import ArchConfig
+
+
+def parse_archid(model_id):
+    match = re.fullmatch(r"\(([0-9]{1,2}), *([0-9]), *([0-9]{2,3})\)", model_id)
+    if not match:
+        raise ValueError("Expected (layers, kernel size, hidden dimension)")
+    layers, kernel, hidden = map(int, match.groups())
+    if not 1 <= layers <= 12 or kernel not in (1, 3, 5, 7) or hidden not in (16, 32, 64, 128):
+        raise ValueError("Architecture outside the search space")
+    return layers, kernel, hidden
 
 
 class MyModel(pl.LightningModule):
@@ -76,7 +87,7 @@ class MyModel(pl.LightningModule):
 
     @staticmethod
     def from_archid(model_id):
-        nb_layers,  kernel_size, hidden_dim = eval(model_id)
+        nb_layers, kernel_size, hidden_dim = parse_archid(model_id)
         return MyModel(ArchConfig({
             "nb_layers": nb_layers,
             "kernel_size": kernel_size,

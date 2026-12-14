@@ -12,8 +12,7 @@ from archai.common.config import Config
 from shutil import copyfile
 from archai.common.monitor import JobCompletionMonitor
 from aml.training.training_pipeline import start_training_pipeline
-from azure.identity import DefaultAzureCredential
-from azure.ai.ml.identity import AzureMLOnBehalfOfCredential
+from archai.common.azureml_helper import job_credential
 from azure.ai.ml import MLClient
 from aml.util.setup import configure_store, get_valid_arch_id
 
@@ -38,12 +37,8 @@ class AmlPartialTrainingEvaluator(AsyncModelEvaluator):
         subscription_id = aml_config['subscription_id']
         resource_group_name = aml_config['resource_group']
 
-        identity = DefaultAzureCredential()
-        if os.getenv('AZUREML_ROOT_RUN_ID'):
-            identity = AzureMLOnBehalfOfCredential()
-
         self.ml_client = MLClient(
-            credential=identity,
+            credential=job_credential(),
             subscription_id=subscription_id,
             resource_group_name=resource_group_name,
             workspace_name=workspace_name

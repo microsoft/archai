@@ -21,32 +21,17 @@ function Check-Provisioning($result) {
     }
 }
 
-function GetConnectionString()
-{
-    $x = az storage account show-connection-string --name $storage_account_name  --resource-group $resource_group | ConvertFrom-Json
-    return $x.connectionString
-}
-
-function CreateBlobContainer($name, $conn_str)
+function CreateBlobContainer($name)
 {
     Write-Host "Checking blob container '$name' exists"
-    $rc = &az storage container exists --name $name --connection-string $conn_str  | ConvertFrom-Json
+    $rc = &az storage container exists --name $name --account-name $storage_account_name --auth-mode login | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0) { throw "Cannot access container $name" }
     if (-not $rc.exists) {
         Write-Host "Creating blob container $name"
-        $rc = &az storage container create --name $name --resource-group $resource_group --connection-string $conn_str  | ConvertFrom-Json
+        $rc = &az storage container create --name $name --account-name $storage_account_name --auth-mode login | ConvertFrom-Json
         if (-not $rc.created) {
-            Write-Error "Failed to create blob container $name"
-            Write-Error $rc
+            throw "Failed to create blob container $name"
         }
-    }
-}
-
-function EnablePublicAccess($name, $conn_str){
-    Write-Host "Checking blob container '$name' has public access"
-    $rc = &az storage container show-permission --name $name --connection-string $conn_str | ConvertFrom-Json
-    if ($rc.publicAccess -ne "blob" ){
-        Write-Host "Setting blob container '$name' permissions for public access"
-        $rc = &az storage container set-permission --name $name --public-access blob --connection-string $conn_str
     }
 }
 
@@ -134,11 +119,8 @@ if ($rc.Contains("ResourceNotFound")) {
 }
 Check-Provisioning -result $rc
 
-$conn_str = GetConnectionString
-
-CreateBlobContainer -name "models" -conn_str $conn_str
-CreateBlobContainer -name "downloads" -conn_str $conn_str
-EnablePublicAccess -name "downloads" -conn_str $conn_str
+CreateBlobContainer -name "models"
+CreateBlobContainer -name "downloads"
 
 Write-Host Checking container registry $registry_name
 $rc = &az acr show --resource-group $resource_group --name $registry_name 2>&1
@@ -150,10 +132,6 @@ if ($rc.Contains("ResourceNotFound")) {
 }
 
 Check-Provisioning -result $rc
-
-$rc = &az acr login --name $registry_name --expose-token | ConvertFrom-Json
-$token = $rc.accessToken
-$acrServer = $rc.loginServer
 
 # ======= aks cluster
 Write-Host Checking aks cluster..
@@ -188,18 +166,17 @@ else
 
 Write-Host "======= upload INPUT_TESTSET"
 $fileName = [System.IO.Path]::GetFileName($Env:INPUT_TESTSET)
-$rc = az storage blob exists --account-name $storage_account_name --container-name downloads --name $fileName --connection-string  $conn_str  | ConvertFrom-Json
+if ($fileName -notmatch '^[a-zA-Z0-9_.-]+\.zip$') { throw "Expected a test set zip filename" }
+$rc = az storage blob exists --account-name $storage_account_name --container-name downloads --name $fileName --auth-mode login | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0) { throw "Cannot check test set" }
 if ($rc.exists){
     Write-Host "File $fileName already exists in 'downloads' container"
 } else {
     Write-Host "Uploading $fileName to 'downloads' container"
-    az storage blob upload --file "$Env:INPUT_TESTSET" --account-name $storage_account_name --container-name downloads --name $fileName --connection-string "$conn_str"
+    az storage blob upload --file "$Env:INPUT_TESTSET" --account-name $storage_account_name --container-name downloads --name $fileName --auth-mode login
+    if ($LASTEXITCODE -ne 0) { throw "Cannot upload test set" }
 }
 
-$test_set_url="https://$storage_account_name.blob.core.windows.net/downloads/$fileName"
-Write-Host "Test set url is $test_set_url"
-
-# populate MODEL_STORAGE_CONNECTION_STRING variable in quantizer.template.yaml
 $template = Get-Content -Path "quantizer.template.yaml"
 
 $tags = &az acr repository show-tags -n $registry_name --repository quantizer | ConvertFrom-JSON
@@ -220,7 +197,7 @@ $v = [Version]$latest
 $vnext = [System.String]::Format("{0}.{1}", $v.Major, $v.Minor + 1)
 Write-Host "Creating quantizer.yaml and setting image version $vnext"
 $template = $template.Replace("quantizer:1.0", "quantizer:$vnext")
-$template = $template.Replace("$MSCS$", $conn_str)
+$template = $template.Replace("__TEST_SET_BLOB__", $fileName)
 Set-Content -Path "quantizer.yaml" -Value $template
 
 # ================= Write out info/next steps ================
@@ -233,8 +210,7 @@ Write-Host docker build `
 
 Write-Host ""
 Write-Host "### Run the above docker build to build the docker image and the following to publish it..."
-Write-Host "Get the password from Azure portal for $registry_name under Access keys:"
-Write-Host "  docker login $acrServer -u $registry_name -p <get password>"
+Write-Host "  az acr login --name $registry_name"
 Write-Host "  az aks get-credentials --resource-group $resource_group --name $aks_cluster"
 Write-Host "  docker tag ... $registry_name.azurecr.io/quantizer:$vnext"
 Write-Host "  docker push $registry_name.azurecr.io/quantizer:$vnext"
@@ -242,8 +218,5 @@ Write-Host ""
 Write-Host "To cleanup old images see cleanup.ps1"
 Write-Host ""
 Write-Host "### Apply the new image on your cluster..."
+Write-Host "Provision the model-storage Secret in namespace $aks_namespace before deploying."
 Write-Host "  kubectl apply -f quantizer.yaml"
-
-Write-Host ""
-Write-Host "### To run the runner script locally please set the following environment variable: "
-Write-Host "set MODEL_STORAGE_CONNECTION_STRING=$conn_str"
