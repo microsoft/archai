@@ -1,4 +1,5 @@
 import pytest
+import yaml
 from random import Random
 from archai.discrete_search.search_spaces.config import (
     ArchConfig, ArchParamTree, ConfigSearchSpace, DiscreteChoice,
@@ -87,6 +88,17 @@ def test_default_value():
     })
 
     assert a.pick('c', default=2) == a.pick('p')
+
+
+def test_arch_yaml_preserves_nested_config_order(tmp_path, rng, tree_c1):
+    config = ArchParamTree(tree_c1).sample_config(rng)
+    path = tmp_path / 'arch.yaml'
+    config.to_file(path)
+    assert yaml.safe_load(path.read_text()) == config.to_dict()
+    assert ArchConfig.from_file(path).to_dict() == config.to_dict()
+    path.write_text('value: !!python/tuple [1, 2]')
+    with pytest.raises(yaml.constructor.ConstructorError):
+        ArchConfig.from_file(path)
 
 
 def test_ss(rng, tree_c2, tmp_path_factory):

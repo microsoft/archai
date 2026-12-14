@@ -75,10 +75,9 @@ def main():
 
             logs_filepath = os.path.join(str(subdir), "log.yaml")
             if os.path.isfile(logs_filepath):
-                fix_yaml(logs_filepath)
                 with open(logs_filepath, "r") as f:
                     key = job_dir.name + ":" + sub_job
-                    logs[key] = yaml.load(f, Loader=yaml.Loader)
+                    logs[key] = yaml.safe_load(f)
 
     # create list of epoch nodes having same path in the logs
     grouped_logs = group_multi_runs(logs)
@@ -99,30 +98,11 @@ def main():
 def epoch_nodes(node: OrderedDict, path=[]) -> Iterator[Tuple[List[str], OrderedDict]]:
     """Search nodes recursively for nodes named 'epochs' and return them along with their paths"""
     for k, v in node.items():
-        if k == "epochs" and isinstance(v, OrderedDict) and len(v) and "0" in v:
+        if k == "epochs" and isinstance(v, dict) and "0" in v:
             yield path, v
-        elif isinstance(v, OrderedDict):  # make recursive call
+        elif isinstance(v, dict):
             for p, en in epoch_nodes(v, path=path + [k]):
                 yield p, en
-
-
-def fix_yaml(filepath: str):
-    # fix yaml construction recursion error because of bad lines
-
-    yaml = pathlib.Path(filepath).read_text()
-
-    bad_lines = [r"get: !!python/object/apply:builtins.getattr", r"- *id001", r" - get"]
-    # form pattern by joining str literals after escape by whitespace /s
-    # Note: don't use re.escape as it cannot be used in re.sub
-    pattern = r"\s+".join([re.escape(l) for l in bad_lines])
-    fixed_yaml = re.sub(pattern, "", yaml)
-
-    if yaml != fixed_yaml:
-        backup = pathlib.Path(filepath + ".original.yaml")
-        assert not backup.exists(), f"Backup file {backup} should not exist"
-        backup.write_text(yaml)
-        pathlib.Path(filepath).write_text(fixed_yaml)
-        print(f"Yaml at {filepath} was fixed")
 
 
 def remove_seed_part(log_key: str) -> str:

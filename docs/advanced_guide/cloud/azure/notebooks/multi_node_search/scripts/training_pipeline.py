@@ -2,11 +2,10 @@ import argparse
 import uuid
 import json
 import os
-from archai.common.store import ArchaiStore
+from archai.common.azureml_helper import WORKSPACE_FIELDS, workspace_clients
 from commands import make_train_model_command
-from azure.ai.ml import Input, MLClient
-from azure.ai.ml.identity import AzureMLOnBehalfOfCredential
-from azure.identity import DefaultAzureCredential
+from model import parse_archid
+from azure.ai.ml import Input
 from archai.discrete_search.search_spaces.config import ArchConfig
 from azure.ai.ml import dsl
 from utils import copy_code_folder
@@ -21,10 +20,9 @@ def start_training_pipeline(description, ml_client, store, model_architectures,
     to find out when the jobs have all finished.  The train.py script will update the table
     when each training job completes. """
 
-    print(f"Training models: {model_architectures}")
+    dimensions = [parse_archid(archid) for archid in model_architectures]
+    print(f"Training {len(dimensions)} models")
     print(f"Cluster: {compute_cluster_name}")
-    print(f"Dataset: {datastore_uri}")
-    print(f"Output: {results_uri}")
     print(f"Env: {environment_name}")
     print(f"Epochs: {training_epochs}")
 
@@ -41,11 +39,10 @@ def start_training_pipeline(description, ml_client, store, model_architectures,
 
     # create new status rows and models.json for these new jobs.
     models = []
-    for i, archid in enumerate(model_architectures):
+    for i, (nb_layers, kernel_size, hidden_dim) in enumerate(dimensions):
         model_id = model_names[i]
         print(f'Launching training job for model {model_id}')
         e = store.get_status(model_id)
-        nb_layers,  kernel_size, hidden_dim = eval(archid)
         e["nb_layers"] = nb_layers
         e["kernel_size"] = kernel_size
         e["hidden_dim"] = hidden_dim
@@ -81,7 +78,7 @@ def start_training_pipeline(description, ml_client, store, model_architectures,
             output_path = f'{root_uri}/{model_id}'
             train_job = make_train_model_command(
                 output_path, code_dir, environment_name, model_id,
-                store.storage_account_name, store.storage_account_key,
+                store.storage_account_name,
                 archid, training_epochs, save_models)(
                 data=data_input
             )
@@ -114,7 +111,7 @@ def start_training_pipeline(description, ml_client, store, model_architectures,
 def main():
     # input and output arguments
     parser = argparse.ArgumentParser()
-    parser.add_argument("--config", type=str, help="optional bin hex encoded config.json file ")
+    parser.add_argument('--workspace', nargs=len(WORKSPACE_FIELDS), metavar=WORKSPACE_FIELDS)
     parser.add_argument("--description", type=str, help="the pipeline description")
     parser.add_argument("--models_path", help="Location of our pareto.json file.")
     parser.add_argument("--compute_cluster_name", help="name of compute cluster to use")
@@ -144,33 +141,7 @@ def main():
             archid = f'({nb_layers}, {kernel_size}, {hidden_dim})'
             model_architectures += [archid]
 
-    identity = AzureMLOnBehalfOfCredential()
-    if args.config:
-        print("Using AzureMLOnBehalfOfCredential...")
-        workspace_config = str(bytes.fromhex(args.config), encoding='utf-8')
-        print(f"Config: {workspace_config}")
-        config = json.loads(workspace_config)
-    else:
-        print("Using DefaultAzureCredential...")
-        config_file = "../.azureml/config.json"
-        print(f"Config: {config_file}")
-        config = json.load(open(config_file, 'r'))
-        identity = DefaultAzureCredential()
-
-    subscription = config['subscription_id']
-    resource_group = config['resource_group']
-    workspace_name = config['workspace_name']
-    storage_account_key = config['storage_account_key']
-    storage_account_name = config['storage_account_name']
-
-    ml_client = MLClient(
-        identity,
-        subscription,
-        resource_group,
-        workspace_name
-    )
-
-    store = ArchaiStore(storage_account_name, storage_account_key)
+    ml_client, store = workspace_clients(args.workspace)
 
     start_training_pipeline(args.description, ml_client, store, model_architectures,
                             args.compute_cluster_name, args.datastore_uri, args.results_uri, args.output_path,

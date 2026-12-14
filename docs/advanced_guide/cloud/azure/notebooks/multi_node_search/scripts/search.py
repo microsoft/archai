@@ -12,9 +12,7 @@ from archai.discrete_search.algos import EvolutionParetoSearch
 from archai.discrete_search.search_spaces.config import ArchParamTree, ConfigSearchSpace, DiscreteChoice
 from archai.discrete_search.api.search_space import EvolutionarySearchSpace
 from aml_training_evaluator import AmlTrainingValAccuracy
-from azure.ai.ml.identity import AzureMLOnBehalfOfCredential
-from azure.identity import DefaultAzureCredential
-from azure.ai.ml import MLClient
+from archai.common.azureml_helper import WORKSPACE_FIELDS, workspace_clients
 from model import MyModel
 
 
@@ -85,7 +83,7 @@ def main():
     parser.add_argument("--environment", type=str, help="name of AML environment to run the partial training jobs in")
     parser.add_argument("--experiment", type=str, help="name of AML experiment to use")
     parser.add_argument("--compute", type=str, help="name of AML compute to run the partial training jobs on")
-    parser.add_argument('--config', type=str, help='bin hexed config json info for MLClient')
+    parser.add_argument('--workspace', nargs=len(WORKSPACE_FIELDS), metavar=WORKSPACE_FIELDS)
     parser.add_argument("--output_dir", type=str, help="path to output data")
     parser.add_argument("--local_output", type=str, help="optional path to local output data (default output_dir)")
     parser.add_argument("--search_iterations", type=int, default=10, help="Number of evolutionary search iterations")
@@ -110,21 +108,6 @@ def main():
     print("Starting search with: ")
     print(f"Environment: {environment_name}")
     print(f"Compute: {compute_name}")
-    print(f"Data dir: {data_dir}")
-    print(f"Output dir: {output_dir}")
-
-    identity = AzureMLOnBehalfOfCredential()
-    if args.config:
-        print("Using AzureMLOnBehalfOfCredential...")
-        workspace_config = str(bytes.fromhex(args.config), encoding='utf-8')
-        print(f"Config: {workspace_config}")
-        config = json.loads(workspace_config)
-    else:
-        print("Using DefaultAzureCredential...")
-        config_file = "../.azureml/config.json"
-        print(f"Config: {config_file}")
-        config = json.load(open(config_file, 'r'))
-        identity = DefaultAzureCredential()
 
     # setup the ConfigSearchSpace from given ArchParamTree configuration.
     arch_param_tree = ArchParamTree({
@@ -137,25 +120,14 @@ def main():
 
     # Make sure we have permission to access the ml_client, this will be needed in the
     # AmlTrainingValAccuracy evaluator so it can create child pipelines.
-    subscription = config['subscription_id']
-    resource_group = config['resource_group']
-    workspace_name = config['workspace_name']
-
-    ml_client = MLClient(
-        identity,
-        subscription,
-        resource_group,
-        workspace_name
-    )
-
+    ml_client, store = workspace_clients(args.workspace)
     ml_client.datastores.get('datasets')
-    print(f"Successfully found dataset from workspace {workspace_name} in resource group {resource_group}")
 
     local_output = args.local_output
     if not local_output:
         local_output = args.output_dir
 
-    amlEvaluator = AmlTrainingValAccuracy(config=config,
+    amlEvaluator = AmlTrainingValAccuracy(store=store,
                                           compute_cluster_name=compute_name,
                                           environment_name=environment_name,  # AML environment name
                                           datastore_path=data_dir,  # AML datastore path

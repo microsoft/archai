@@ -5,8 +5,7 @@ import argparse
 import json
 import os
 from typing import List, Dict
-from azure.ai.ml.identity import AzureMLOnBehalfOfCredential
-from azure.identity import DefaultAzureCredential
+from archai.common.azureml_helper import WORKSPACE_FIELDS, workspace_clients
 from archai.common.store import ArchaiStore
 from azure.ai.ml import MLClient
 
@@ -46,8 +45,7 @@ class JobCompletionMonitor:
                 del waiting[i]
                 completed[id] = e
                 if e['status'] == 'failed':
-                    error = e['error']
-                    print(f'Training job {id} failed with error: {error}')
+                    print(f'Training job {id} failed')
                     failed += 1
                 else:
                     if len(self.metric_keys) > 0 and self.metric_keys[0] in e:
@@ -146,14 +144,13 @@ class JobCompletionMonitor:
 
         timespan = time.strftime('%H:%M:%S', time.gmtime(time.time() - start))
         print(f'Training: Distributed training completed in {timespan} ')
-        print(f'Training: returning {len(results)} results:')
-        print(json.dumps(results, indent=2))
+        print(f"Training: returning {len(results['models'])} results")
         return results
 
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--config', help='bin hexed config json info for MLClient')
+    parser.add_argument('--workspace', nargs=len(WORKSPACE_FIELDS), metavar=WORKSPACE_FIELDS)
     parser.add_argument('--timeout', type=int, help='pipeline timeout in seconds (default 1 hour)', default=3600)
     parser.add_argument('--model_path', required=True, help='mounted path containing the pending.json file')
     parser.add_argument('--output', required=True, help='folder to write the results to')
@@ -178,33 +175,7 @@ def main():
     models = json.load(open(models_file))
     model_ids = [m['id'] for m in models['models']]
 
-    identity = AzureMLOnBehalfOfCredential()
-    if args.config:
-        print("Using AzureMLOnBehalfOfCredential...")
-        workspace_config = str(bytes.fromhex(args.config), encoding='utf-8')
-        print(f"Config: {workspace_config}")
-        config = json.loads(workspace_config)
-    else:
-        print("Using DefaultAzureCredential...")
-        config_file = "../.azureml/config.json"
-        print(f"Config: {config_file}")
-        config = json.load(open(config_file, 'r'))
-        identity = DefaultAzureCredential()
-
-    subscription = config['subscription_id']
-    resource_group = config['resource_group']
-    workspace_name = config['workspace_name']
-    storage_account_key = config['storage_account_key']
-    storage_account_name = config['storage_account_name']
-
-    ml_client = MLClient(
-        identity,
-        subscription,
-        resource_group,
-        workspace_name
-    )
-
-    store = ArchaiStore(storage_account_name, storage_account_key)
+    ml_client, store = workspace_clients(args.workspace)
 
     monitor = JobCompletionMonitor(store, ml_client, metrics, timeout=timeout)
     results = monitor.wait(model_ids)

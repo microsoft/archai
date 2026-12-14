@@ -123,7 +123,6 @@ def main():
     )
 
     if target_name == 'snp':
-        # Gets connection string from env variable
         evaluator = RemoteAzureBenchmarkEvaluator(
             input_shape=input_shape,
             store=store,

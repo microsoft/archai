@@ -1,19 +1,33 @@
 name: PyPI Builder and Releaser
 
 on:
-  push:
-    tags:
-      - "**"
+  release:
+    types: [published]
+
+permissions: {}
 
 jobs:
-  publish-pypi:
-    name: Publishes release candidate to PyPI
+  build:
+    if: github.repository == 'microsoft/archai' && startsWith(github.event.release.tag_name, 'v')
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
+      - name: Check release authorization
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+((a|b|rc)[0-9]+)?$ ]]
+          role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" --jq .role_name)
+          [[ "$role" == admin || "$role" == maintain ]]
       - name: Pulls the repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the release commit is on main
+        run: git merge-base --is-ancestor HEAD origin/main
       - name: Sets up Python 3.8
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
@@ -26,6 +40,22 @@ jobs:
         shell: bash -l {0}
         run: |
           python -m build --sdist --wheel --outdir dist/ .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: distributions
+          path: dist/
+          if-no-files-found: error
+
+  publish-pypi:
+    name: Publishes release to PyPI
+    needs: build
+    environment: pypi
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: distributions
+          path: dist/
       - name: Publishes to PyPI
         uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
         with:

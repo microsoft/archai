@@ -26,15 +26,7 @@ The setup script requires the following environment variables be set before hand
 
 The [SNPE Readme](../../snpe/readme.md) shows where to find those zip files.
 
-After running this script you will see further instructions, first a docker command line in case you
-want to build the docker image that runs in a kubernetes cluster.  Second, you will see a
-`set MODEL_STORAGE_CONNECTION_STRING=...` that you can set for your system so that subsequent scripts
-talk to the right azure storage account.  On linux this would be an export in your `~/.profile`, and
-don't forget the double quotes.
-
-```
-export MODEL_STORAGE_CONNECTION_STRING="DefaultEndpointsProtocol=...==;EndpointSuffix=core.windows.net"
-```
+Setup uses Azure CLI sign-in for blob operations. Grant the operator Storage Blob Data Contributor. Before deploying, provision the `model-storage` Secret in namespace `snpe` from your secret manager with the key `connection-string`. For local runs, inject `MODEL_STORAGE_CONNECTION_STRING` into the process environment.
 
 ## Dockerfile
 
@@ -48,7 +40,7 @@ to Azure.  So you do not need to use the public docker.org container registry.
 
 You can test your docker image locally by running:
 ```
-docker run -e MODEL_STORAGE_CONNECTION_STRING=$MODEL_STORAGE_CONNECTION_STRING -it <image_id>
+docker run -e MODEL_STORAGE_CONNECTION_STRING -it <image_id>
 ```
 
 If you need to debug your docker image interactively you can run this instead:

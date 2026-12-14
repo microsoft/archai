@@ -18,7 +18,7 @@ from utils import copy_code_folder
 
 class AmlTrainingValAccuracy(AsyncModelEvaluator):
     def __init__(self,
-                 config,
+                 store: ArchaiStore,
                  compute_cluster_name,
                  environment_name,
                  datastore_path,
@@ -37,17 +37,12 @@ class AmlTrainingValAccuracy(AsyncModelEvaluator):
         self.datastore_path = datastore_path
         self.models_path = models_path
         self.local_output = local_output
-        self.config = config
+        self.store = store
         self.experiment_name = experiment_name
         self.models = []
         self.save_models = save_models
         self.ml_client = ml_client
         self.timeout = timeout_seconds
-        self.store = None
-
-        storage_account_key = config['storage_account_key']
-        storage_account_name = config['storage_account_name']
-        self.store = ArchaiStore(storage_account_name, storage_account_key)
 
     @overrides
     def send(self, arch: ArchaiModel, budget: Optional[float] = None) -> None:

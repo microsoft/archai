@@ -8,6 +8,7 @@ from pytorch_lightning import Trainer
 from pytorch_lightning.callbacks import TQDMProgressBar
 from model import MyModel
 from mnist_data_module import MNistDataModule
+from archai.common.azureml_helper import job_credential
 from archai.common.store import ArchaiStore
 import mlflow
 from shutil import copyfile
@@ -28,7 +29,6 @@ def main():
     training job in an Azure storage table. """
     parser = argparse.ArgumentParser()
     parser.add_argument("--name", required=True, type=str, help="The globally unique name of this model")
-    parser.add_argument("--storage_account_key", required=True, type=str, help="Azure model store key")
     parser.add_argument("--storage_account_name", required=True, type=str, help="Azure model store name")
     parser.add_argument("--save_models", action='store_true', help="save models to azure storage")
     parser.add_argument("--model_params", type=str, help="json string containing model parameters")
@@ -49,7 +49,7 @@ def main():
     print(f'Training model: {args.name} with architecture {args.model_params}')
 
     name = args.name
-    store = ArchaiStore(args.storage_account_name, args.storage_account_key)
+    store = ArchaiStore(args.storage_account_name, credential=job_credential())
     e = store.lock(name, 'training')
 
     epochs = args.epochs

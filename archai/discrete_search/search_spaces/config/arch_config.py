@@ -9,6 +9,8 @@ from pathlib import Path
 from typing import Any, Dict, Optional, Union
 import yaml
 
+from archai.common.yaml_utils import plain_data
+
 
 def build_arch_config(config_dict: Dict[str, Any]) -> ArchConfig:
     """Build an `ArchConfig` object from a sampled config dictionary.
@@ -147,7 +149,8 @@ class ArchConfig:
         d = self.to_dict()
 
         if path.suffix == ".yaml":
-            yaml.dump(d, open(path, "w", encoding="utf-8"), default_flow_style=False, sort_keys=False)
+            with path.open("w", encoding="utf-8") as f:
+                yaml.safe_dump(plain_data(d), f, sort_keys=False)
         elif path.suffix == ".json":
             json.dump(d, open(path, "w", encoding="utf-8"), indent=4)
         else:
@@ -169,7 +172,8 @@ class ArchConfig:
         path = path.parent / f"{path.name}.json" if path.suffix == "" else path
 
         if path.suffix == ".yaml":
-            d = yaml.load(open(path, "r", encoding="utf-8"), Loader=yaml.Loader)
+            with path.open("r", encoding="utf-8") as f:
+                d = yaml.safe_load(f)
         elif path.suffix == ".json":
             d = json.load(open(path, "r", encoding="utf-8"))
         else:

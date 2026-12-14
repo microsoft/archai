@@ -36,6 +36,8 @@ import torch.backends.cudnn as cudnn
 import yaml
 from torchvision.datasets import utils as tvutils
 
+from archai.common import yaml_utils
+
 
 class AverageMeter:
 
@@ -71,30 +73,14 @@ def deep_update(d: MutableMapping, u: Mapping, map_type: Type[MutableMapping] = 
 
 
 def state_dict(val) -> Mapping:
-    assert hasattr(val, '__dict__'), 'val must be object with __dict__ otherwise it cannot be loaded back in load_state_dict'
-
-    # Can't do below because val has state_dict() which calls utils.state_dict
-    # if has_method(val, 'state_dict'):
-    #     d = val.state_dict()
-    #     assert isinstance(d, Mapping)
-    #     return d
-
-    return {'yaml': yaml.dump(val)}
+    return {'yaml': yaml.safe_dump(yaml_utils.object_state(val), sort_keys=False)}
 
 
-def load_state_dict(val: Any, state_dict: Mapping) -> None:
-    assert hasattr(val, '__dict__'), 'val must be object with __dict__'
-
-    # Can't do below because val has state_dict() which calls utils.state_dict
-    # if has_method(val, 'load_state_dict'):
-    #     return val.load_state_dict(state_dict)
-
-    s = state_dict.get('yaml', None)
-    assert s is not None, 'state_dict must contain yaml key'
-
-    obj = yaml.load(s, Loader=yaml.Loader)
-    for k, v in obj.__dict__.items():
-        setattr(val, k, v)
+def load_state_dict(val: Any, state_dict: Mapping, record_types: Tuple[Type, ...] = ()) -> None:
+    data = yaml.safe_load(state_dict['yaml'])
+    if not isinstance(data, dict) or '__archai_type__' not in data:
+        raise ValueError('Expected an Archai state record')
+    yaml_utils.restore_state(data, {cls.__name__: cls for cls in record_types}, val)
 
 
 def deep_comp(o1: Any, o2: Any) -> bool:

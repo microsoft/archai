@@ -5,9 +5,18 @@ export INPUT_DATASET=/home/archai/datasets/FaceSynthetics
 if [[ ! -d $INPUT_DATASET ]]; then
     mkdir -p $INPUT_DATASET
     pushd $INPUT_DATASET
-    azcopy copy https://nasfacemodels.blob.core.windows.net/downloads/099000.zip .
-    unzip 099000.zip
-    rm -rf 099000.zip
+    python - <<'PY' || exit 1
+import os
+from azure.storage.blob import BlobClient
+
+blob = BlobClient.from_connection_string(
+    os.environ["MODEL_STORAGE_CONNECTION_STRING"], "downloads", os.environ.get("TEST_SET_BLOB", "099000.zip")
+)
+with open("testset.zip", "wb") as output:
+    blob.download_blob().readinto(output)
+PY
+    unzip testset.zip || exit 1
+    rm -f testset.zip
     popd
 fi
 

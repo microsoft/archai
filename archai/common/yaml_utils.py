@@ -2,11 +2,60 @@
 # Licensed under the MIT license.
 
 
+from enum import Enum
 from typing import Mapping, MutableMapping, Any, Optional
 
 
 _PREFIX_NODE = '_copy' # for copy node content command (must be dict)
 _PREFIX_PATH = '_copy:' # for copy node value command (must be scaler)
+
+
+def plain_data(value):
+    if isinstance(value, Mapping):
+        return {key: plain_data(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [plain_data(item) for item in value]
+    return value
+
+
+def object_state(value):
+    if isinstance(value, Enum):
+        return value.value
+    if isinstance(value, dict):
+        return {key: object_state(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [object_state(item) for item in value]
+    if hasattr(value, '__dict__'):
+        fields = value.__getstate__() if hasattr(value, '__getstate__') else vars(value)
+        return {'__archai_type__': type(value).__name__, **object_state(fields)}
+    return value
+
+
+def restore_state(data, types, target=None):
+    """Restore only existing objects or record types explicitly supplied by the caller."""
+    if isinstance(data, list):
+        return [restore_state(item, types) for item in data]
+    if not isinstance(data, dict):
+        return data
+    if '__archai_type__' not in data:
+        return {key: restore_state(item, types) for key, item in data.items()}
+
+    name = data['__archai_type__']
+    if target is None:
+        if name not in types:
+            raise ValueError(f'Unsupported state type: {name}')
+        target = object.__new__(types[name])
+    elif name != type(target).__name__:
+        raise ValueError('State type does not match the destination')
+
+    fields = vars(target)
+    for key, item in data.items():
+        if key == '__archai_type__':
+            continue
+        if not isinstance(key, str) or key.startswith('__'):
+            raise ValueError('Invalid state field')
+        fields[key] = restore_state(item, types, fields.get(key))
+    return target
 
 
 def resolve_all(root_d:MutableMapping):
