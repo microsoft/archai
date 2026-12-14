@@ -28,10 +28,10 @@ jobs:
           persist-credentials: false
       - name: Verify the release commit is on main
         run: git merge-base --is-ancestor HEAD origin/main
-      - name: Sets up Python 3.8
+      - name: Sets up Python 3.10
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
-          python-version: 3.8
+          python-version: "3.10"
       - name: Installs pypa/build
         shell: bash -l {0}
         run: |
